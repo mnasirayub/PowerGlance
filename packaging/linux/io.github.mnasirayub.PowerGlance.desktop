@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PowerGlance
+Comment=Battery levels of your wireless devices
+Exec=powerglance
+Icon=io.github.mnasirayub.PowerGlance
+Categories=Utility;GTK;
+Keywords=battery;bluetooth;mouse;keyboard;headphones;
+StartupNotify=true

@@ -1,0 +1,7 @@
+# These run on Linux, so they need Linux line endings even when checked out on Windows.
+*.sh       text eol=lf
+*.py       text eol=lf
+*.rules    text eol=lf
+*.desktop  text eol=lf
+*.svg      text eol=lf
+VERSION    text eol=lf

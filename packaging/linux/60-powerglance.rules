@@ -1,0 +1,4 @@
+# Lets the person at the computer read the battery level of these receivers. Only the listed models are opened.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="09da", ATTRS{idProduct}=="0025", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1ea7", ATTRS{idProduct}=="0064", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="001f|0024|0025|0032|003e|003f|0044|0045|0059|005a|0062|006f|0070|0072|0073|0077|007a|007b|007c|007d|0080|0083|0086|0088|008f|0090|0094|009a|009c|009e|009f|00a5|00a6|00a7|00a8|00aa|00ab|00af|00b0|00b3|00b4|00b6|00b7|00b8|00b9|00be|00bf|00c0|00c1|00c2|00c3|00c4|00c5|00c7|00c8|00cb|00cc|00cd|00d0|00d1|00d3|00d4|00d6|00d7|00da|00db|00de|00df|00e0|00e5|00e6|0258|025a|025c|0271|0290|0292|0296|0298|02b9|02ba|02cd|02d2|02d4|02d5|02d7", TAG+="uaccess"

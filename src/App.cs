@@ -22,32 +22,65 @@ namespace PowerGlance
 
         public static Icon Render(DeviceRecord d, int alertAt)
         {
-            using (var bmp = new Bitmap(32, 32))
+            using (Bitmap bmp = Draw(d, alertAt, Forms.SystemInformation.SmallIconSize.Width))
             {
-                using (Graphics g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                    System.Windows.Media.Color c = ChargeColors.For(d, alertAt).Top;
-                    Color color = Color.FromArgb(c.R, c.G, c.B);
-                    using (var brush = new SolidBrush(color))
-                    using (var path = new GraphicsPath())
-                    {
-                        path.AddArc(0, 3, 8, 8, 180, 90); path.AddArc(21, 3, 8, 8, 270, 90);
-                        path.AddArc(21, 20, 8, 8, 0, 90); path.AddArc(0, 20, 8, 8, 90, 90);
-                        path.CloseFigure();
-                        g.FillPath(brush, path);
-                        g.FillRectangle(brush, 29, 11, 3, 9); // terminal
-                    }
-                    string text = d == null ? "?" : d.Percent.HasValue ? d.Percent.Value.ToString() : d.Coarse.Substring(0, 1);
-                    using (var font = new Font("Segoe UI", text.Length > 2 ? 14f : 20f, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                        g.DrawString(text, font, Brushes.White, new RectangleF(-6, 2, 42, 28), center);
-                }
                 IntPtr h = bmp.GetHicon();
                 try { using (Icon i = Icon.FromHandle(h)) return (Icon)i.Clone(); }
                 finally { DestroyIcon(h); }
             }
+        }
+
+        private static Color Gdi(System.Windows.Media.Color c) { return Color.FromArgb(c.R, c.G, c.B); }
+
+        /// <summary>A battery filled to the level, with the number on top. Drawn on a 32 x 32 grid at the size the taskbar uses.</summary>
+        internal static Bitmap Draw(DeviceRecord d, int alertAt, int size)
+        {
+            ChargeColors colors = ChargeColors.For(d, alertAt);
+            var bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (GraphicsPath body = Rounded(1, 4.5f, 27, 23, 6))
+            using (GraphicsPath tip = Rounded(27, 11, 5, 10, 2))
+            using (var shell = new SolidBrush(Gdi(colors.Deep)))
+            using (var fill = new SolidBrush(Gdi(colors.Top)))
+            using (var edge = new SolidBrush(Gdi(colors.RingOnDark)))
+            using (var outline = new Pen(edge, 1.5f))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                g.ScaleTransform(size / 32f, size / 32f);
+                g.FillPath(edge, tip);
+                g.FillPath(shell, body);
+                if (d != null)
+                {
+                    g.SetClip(body);
+                    g.FillRectangle(fill, 0, 4, 29 * (float)d.Fill, 24);
+                    g.ResetClip();
+                }
+                g.DrawPath(outline, body);
+                if (d == null) // nothing read yet: a plain bolt
+                    g.FillPolygon(Brushes.White, new[] { new PointF(17, 7), new PointF(8, 18), new PointF(14, 18), new PointF(12, 25), new PointF(21, 14), new PointF(15, 14) });
+                else using (var text = new GraphicsPath())
+                {
+                    // Placed by its real outline, because font line spacing would push it off centre.
+                    string s = d.Percent.HasValue ? d.Percent.Value.ToString() : d.Coarse.Substring(0, 1);
+                    using (var family = new FontFamily("Segoe UI"))
+                        text.AddString(s, family, (int)FontStyle.Bold, s.Length > 2 ? 16 : 21, PointF.Empty, StringFormat.GenericTypographic);
+                    RectangleF b = text.GetBounds();
+                    g.TranslateTransform(14.5f - b.X - b.Width / 2, 16 - b.Y - b.Height / 2);
+                    g.FillPath(Brushes.White, text);
+                }
+            }
+            return bmp;
+        }
+
+        private static GraphicsPath Rounded(float x, float y, float w, float h, float r)
+        {
+            var p = new GraphicsPath();
+            p.AddArc(x, y, r * 2, r * 2, 180, 90); p.AddArc(x + w - r * 2, y, r * 2, r * 2, 270, 90);
+            p.AddArc(x + w - r * 2, y + h - r * 2, r * 2, r * 2, 0, 90); p.AddArc(x, y + h - r * 2, r * 2, r * 2, 90, 90);
+            p.CloseFigure();
+            return p;
         }
     }
 
@@ -256,10 +289,11 @@ namespace PowerGlance
         }
     }
 
-    /// <summary>Entry point, called by PowerGlance.ps1.</summary>
+    /// <summary>Entry point, called by PowerGlance.exe and PowerGlance.ps1.</summary>
     public static class Launcher
     {
         public static string StartupCommand = "";
+        private const string RunningMutex = @"Local\PowerGlance", ExitEvent = @"Local\PowerGlance.Exit";
 
         private static string Folder
         {
@@ -270,21 +304,39 @@ namespace PowerGlance
         public static void Run(bool quiet)
         {
             bool first, ignored;
-            using (var mutex = new Mutex(true, @"Local\PowerGlance", out first))
+            using (var exit = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEvent, out ignored))
+            using (var mutex = new Mutex(true, RunningMutex, out first))
             using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\PowerGlance.Open", out ignored))
             {
                 if (!first) { open.Set(); return; } // already running: show its panel instead
+                exit.Reset();
                 Forms.Application.EnableVisualStyles();
                 using (var app = new TrayApp(new Store(Folder)))
                 {
                     Dispatcher ui = Dispatcher.CurrentDispatcher;
                     RegisteredWaitHandle wait = ThreadPool.RegisterWaitForSingleObject(open, delegate { ui.BeginInvoke(new Action(app.Open)); }, null, -1, false);
+                    RegisteredWaitHandle stop = ThreadPool.RegisterWaitForSingleObject(exit, delegate { ui.BeginInvokeShutdown(DispatcherPriority.Normal); }, null, -1, true);
                     if (quiet) app.Refresh(); else app.Open();
                     Dispatcher.Run();
-                    wait.Unregister(null);
+                    wait.Unregister(null); stop.Unregister(null);
                 }
                 GC.KeepAlive(mutex);
             }
+        }
+
+        /// <summary>Closes the running copy, so that the installer can replace its files. False if it is still running.</summary>
+        public static bool Exit()
+        {
+            EventWaitHandle exit;
+            if (EventWaitHandle.TryOpenExisting(ExitEvent, out exit)) using (exit) exit.Set();
+            for (int i = 0; i < 50; i++)
+            {
+                Mutex running;
+                if (!Mutex.TryOpenExisting(RunningMutex, out running)) return true;
+                running.Dispose();
+                Thread.Sleep(100);
+            }
+            return false;
         }
 
         /// <summary>One scan as text, for troubleshooting.</summary>
