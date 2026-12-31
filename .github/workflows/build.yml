@@ -55,7 +55,7 @@ jobs:
           export PYTHONPATH=/usr/share/powerglance
           xvfb-run -a dbus-run-session -- powerglance --version
           xvfb-run -a dbus-run-session -- /usr/bin/python3 linux/tests/ui_smoke.py
-          xvfb-run -a dbus-run-session -- powerglance --render-sample panel-ubuntu.png
+          xvfb-run -a dbus-run-session -- powerglance --render-sample dist/panel-ubuntu.png
       - name: Remove
         run: |
           sudo apt-get remove -yq powerglance
@@ -64,9 +64,7 @@ jobs:
         if: matrix.os == 'ubuntu-24.04'
         with:
           name: ubuntu
-          path: |
-            dist/powerglance_*.deb
-            panel-ubuntu.png
+          path: dist/*  # one folder, so the release job finds the files directly in dist
           if-no-files-found: error
 
   release:
@@ -85,5 +83,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -R dist
           test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/PowerGlance-Setup-*.exe dist/powerglance_*.deb
